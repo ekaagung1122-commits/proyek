@@ -1,6 +1,6 @@
-version: '3.8'
 services:
   app:
+    image: ghcr.io/ekaagung1122-commits/proyek:latest
     build: .
     ports:
       - "8084:80"

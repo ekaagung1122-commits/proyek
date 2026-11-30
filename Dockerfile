@@ -4,8 +4,6 @@ FROM php:8.2-fpm-alpine
 # Install dependencies sistem
 RUN apk add --no-cache \
     nginx \
-    nodejs \
-    npm \
     curl \
     zip \
     unzip \
