@@ -134,37 +134,53 @@ jobs:
             # Pull image terbaru
             docker pull ghcr.io/${{ github.repository }}:latest
 
-            # Backup file upload lama dari container sebelumnya (kalau ada)
-            if [ -n "$(docker compose ps -aq app)" ]; then
+            # Backup file upload lama (best-effort: kalau gagal, deploy tetap lanjut)
+            if [ -n "$(docker compose ps -aq app 2>/dev/null)" ]; then
               echo "📦 Backup file upload lama..."
-              rm -rf storage_backup
-              mkdir -p storage_backup
-              docker compose cp app:/var/www/html/storage/app/public/. ./storage_backup/ || true
+              ( rm -rf storage_backup \
+                && mkdir -p storage_backup \
+                && docker compose cp app:/var/www/html/storage/app/public/. ./storage_backup/ ) \
+                || echo "⚠️  Backup file upload dilewati."
             fi
 
             # Update container tanpa downtime besar
-            docker compose up -d --remove-orphans
-
-            # Kembalikan file upload lama ke volume persistent
-            if [ -d "./storage_backup" ] && [ -n "$(ls -A storage_backup 2>/dev/null)" ]; then
-              echo "♻️  Restore file upload lama..."
-              docker compose cp ./storage_backup/. app:/var/www/html/storage/app/public/ || true
-              docker compose exec -T app chown -R www-data:www-data /var/www/html/storage/app/public || true
-              rm -rf storage_backup
+            if ! docker compose up -d --remove-orphans; then
+              echo "❌ docker compose up gagal. Log container:"
+              docker compose logs --tail=50
+              exit 1
             fi
 
-            # Tunggu container siap
-            echo "⏳ Menunggu container ready..."
+            # Kembalikan file upload lama ke volume persistent (best-effort)
+            if [ -d "./storage_backup" ] && [ -n "$(ls -A storage_backup 2>/dev/null)" ]; then
+              echo "♻️  Restore file upload lama..."
+              ( docker compose cp ./storage_backup/. app:/var/www/html/storage/app/public/ \
+                && docker compose exec -T app chown -R www-data:www-data /var/www/html/storage/app/public ) \
+                || echo "⚠️  Restore file upload dilewati."
+              rm -rf storage_backup || true
+            fi
 
-            until docker compose exec -T db mysqladmin ping -h "localhost" --silent; do
+            # Tunggu container siap (maksimal 2 menit, biar tidak menggantung selamanya)
+            echo "⏳ Menunggu database ready..."
+            db_ready=0
+            for i in $(seq 1 60); do
+              if docker compose exec -T db mysqladmin ping -h "localhost" --silent >/dev/null 2>&1; then
+                db_ready=1
+                break
+              fi
               sleep 2
             done
+            if [ "$db_ready" -ne 1 ]; then
+              echo "❌ Database tidak siap setelah 2 menit. Log db:"
+              docker compose logs --tail=50 db
+              exit 1
+            fi
 
             # Pastikan symlink storage tersedia agar file upload bisa diakses
-            docker compose exec -T app php artisan storage:link --force
+            docker compose exec -T app php artisan storage:link --force \
+              || docker compose exec -T app sh -c "mkdir -p public && ln -sfn ../storage/app/public public/storage"
 
             # Bersihkan cache konfigurasi agar env terbaru terbaca
-            docker compose exec -T app php artisan config:clear
+            docker compose exec -T app php artisan config:clear || true
 
             # Jalankan migrasi database
             docker compose exec -T app php artisan migrate --seed --force --no-interaction
