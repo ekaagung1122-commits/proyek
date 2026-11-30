@@ -134,8 +134,24 @@ jobs:
             # Pull image terbaru
             docker pull ghcr.io/${{ github.repository }}:latest
 
+            # Backup file upload lama dari container sebelumnya (kalau ada)
+            if [ -n "$(docker compose ps -aq app)" ]; then
+              echo "📦 Backup file upload lama..."
+              rm -rf storage_backup
+              mkdir -p storage_backup
+              docker compose cp app:/var/www/html/storage/app/public/. ./storage_backup/ || true
+            fi
+
             # Update container tanpa downtime besar
             docker compose up -d --remove-orphans
+
+            # Kembalikan file upload lama ke volume persistent
+            if [ -d "./storage_backup" ] && [ -n "$(ls -A storage_backup 2>/dev/null)" ]; then
+              echo "♻️  Restore file upload lama..."
+              docker compose cp ./storage_backup/. app:/var/www/html/storage/app/public/ || true
+              docker compose exec -T app chown -R www-data:www-data /var/www/html/storage/app/public || true
+              rm -rf storage_backup
+            fi
 
             # Tunggu container siap
             echo "⏳ Menunggu container ready..."
@@ -143,6 +159,12 @@ jobs:
             until docker compose exec -T db mysqladmin ping -h "localhost" --silent; do
               sleep 2
             done
+
+            # Pastikan symlink storage tersedia agar file upload bisa diakses
+            docker compose exec -T app php artisan storage:link --force
+
+            # Bersihkan cache konfigurasi agar env terbaru terbaca
+            docker compose exec -T app php artisan config:clear
 
             # Jalankan migrasi database
             docker compose exec -T app php artisan migrate --seed --force --no-interaction

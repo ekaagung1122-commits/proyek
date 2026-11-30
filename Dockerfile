@@ -42,6 +42,11 @@ RUN composer install --no-interaction --no-plugins --no-scripts --prefer-dist --
 # Set permission
 RUN chown -R www-data:www-data /var/www/html/storage /var/www/html/bootstrap/cache
 
+# Buat symlink public/storage agar file upload bisa diakses lewat web
+# (fallback symlink manual kalau artisan gagal saat build tanpa .env)
+RUN php artisan storage:link --force \
+    || (mkdir -p public && ln -sfn ../storage/app/public public/storage)
+
 # Copy konfigurasi Nginx dan Supervisor
 COPY docker/nginx.conf /etc/nginx/nginx.conf
 COPY docker/supervisord.conf /etc/supervisor/conf.d/supervisord.conf
