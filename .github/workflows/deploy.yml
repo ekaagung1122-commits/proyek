@@ -47,8 +47,6 @@ jobs:
           php-version: '8.3'
           extensions: pdo, pdo_mysql, bcmath, gd
           coverage: none
-          tools: composer
-          cache: composer
 
       - name: Install Composer dependencies
         run: composer install --no-progress --prefer-dist
@@ -114,25 +112,7 @@ jobs:
     runs-on: ubuntu-latest
     needs: build-and-push
 
-    permissions:
-      contents: read
-      packages: read
-
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-
-      - name: Kirim docker-compose.yml ke VPS
-        uses: appleboy/scp-action@v0.1.7
-        with:
-          host: ${{ secrets.SERVER_HOST }}
-          username: ${{ secrets.SERVER_USER }}
-          key: ${{ secrets.SERVER_SSH_KEY }}
-          port: ${{ secrets.SERVER_PORT }}
-          source: "docker-compose.yml"
-          target: "/home/${{ secrets.SERVER_USER }}/RPL2C-kelompok-4"
-          overwrite: true
-
       - name: Deploy via SSH
         uses: appleboy/ssh-action@v1.0.3
         with:
@@ -140,118 +120,31 @@ jobs:
           username: ${{ secrets.SERVER_USER }}
           key: ${{ secrets.SERVER_SSH_KEY }}
           port: ${{ secrets.SERVER_PORT }}
-          command_timeout: 30m
           script: |
-            echo "BOOT_OK $(date -u '+%H:%M:%S UTC' 2>/dev/null || echo unknown)"
-            exec 2>&1
             set -e
 
-            # Helper: jalankan perintah dengan batas waktu (kalau 'timeout' tersedia)
-            run_to() {
-              _secs="$1"; shift
-              if command -v timeout >/dev/null 2>&1; then
-                timeout "$_secs" "$@"
-              else
-                "$@"
-              fi
-            }
-
-            log() { echo "$(date -u '+%H:%M:%S UTC' 2>/dev/null || date) $*"; }
-
-            log "🚀 Mulai deployment"
-
-            # Info VPS (membantu cek kalau deploy lambat karena disk/RAM)
-            log "[0/8] Info VPS"
-            run_to 20 df -h / | tail -n 1 || echo "  df timeout/fail"
-            run_to 20 sh -c 'free -h 2>/dev/null | head -n 2' || echo "  free tidak tersedia"
-            if ! run_to 30 docker info --format '{{.ServerVersion}}' >/dev/null 2>&1; then
-              echo "❌ Docker daemon tidak responsif di VPS."
-              run_to 20 docker version 2>&1 || true
-              run_to 20 systemctl status docker --no-pager 2>&1 | tail -n 30 || true
-              exit 1
-            fi
-            run_to 30 docker system df 2>/dev/null || echo "  docker system df timeout/fail"
+            echo "🚀 Mulai deployment..."
 
             # Login ke GHCR
-            log "[1/8] Login ke GHCR..."
-            if ! echo "${{ secrets.GITHUB_TOKEN }}" | run_to 120 docker login ghcr.io -u ${{ github.actor }} --password-stdin; then
-              echo "❌ Login ke ghcr.io gagal/timeout. Cek koneksi VPS ke ghcr.io."
-              exit 1
-            fi
+            echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
 
             # Masuk ke folder project
             cd /home/${{ secrets.SERVER_USER }}/RPL2C-kelompok-4
-            log "  cwd=$(pwd)"
 
-            # Pull image terbaru dari GHCR
-            log "[2/8] Pull image terbaru..."
-            if ! run_to 600 docker pull ghcr.io/${{ github.repository }}:latest; then
-              echo "❌ Gagal pull image (timeout 10 menit atau error jaringan ke ghcr.io)."
-              exit 1
-            fi
+            # Pull image terbaru
+            docker pull ghcr.io/${{ github.repository }}:latest
 
-            # Backup file upload lama (best-effort: kalau gagal, deploy tetap lanjut)
-            log "[3/8] Backup file upload lama..."
-            if [ -n "$(run_to 30 docker compose ps -aq app 2>/dev/null)" ]; then
-              ( rm -rf storage_backup \
-                && mkdir -p storage_backup \
-                && run_to 300 docker compose cp app:/var/www/html/storage/app/public/. ./storage_backup/ ) \
-                || echo "⚠️  Backup file upload dilewati."
-            else
-              echo "  (container lama tidak ada, backup dilewati)"
-            fi
+            # Update container tanpa downtime besar
+            docker compose up -d --remove-orphans
 
-            # Update container tanpa downtime besar (--no-build: pakai image dari CI, jangan build di VPS)
-            log "[4/8] Recreate container..."
-            if ! run_to 300 docker compose up -d --remove-orphans --no-build; then
-              echo "❌ docker compose up gagal. Log container:"
-              run_to 60 docker compose logs --tail=50 || true
-              exit 1
-            fi
-            run_to 60 docker compose ps || true
+            # Tunggu container siap
+            echo "⏳ Menunggu container ready..."
 
-            # Kembalikan file upload lama ke volume persistent (best-effort)
-            log "[5/8] Restore file upload lama..."
-            if [ -d "./storage_backup" ] && [ -n "$(ls -A storage_backup 2>/dev/null)" ]; then
-              ( run_to 300 docker compose cp ./storage_backup/. app:/var/www/html/storage/app/public/ \
-                && run_to 60 docker compose exec -T app chown -R www-data:www-data /var/www/html/storage/app/public ) \
-                || echo "⚠️  Restore file upload dilewati."
-              rm -rf storage_backup || true
-            else
-              echo "  (tidak ada file untuk direstore)"
-            fi
-
-            # Tunggu database siap (maksimal 2 menit, output tiap percobaan agar SSH tidak idle)
-            log "[6/8] Menunggu database ready..."
-            db_ready=0
-            for i in $(seq 1 60); do
-              if run_to 20 docker compose exec -T db sh -c 'mysqladmin ping -h 127.0.0.1 -uroot -p"$MYSQL_ROOT_PASSWORD" --silent' >/dev/null 2>&1; then
-                db_ready=1
-                break
-              fi
-              echo "  db belum siap ($i/60)..."
+            until docker compose exec -T db mysqladmin ping -h "localhost" --silent; do
               sleep 2
             done
-            if [ "$db_ready" -ne 1 ]; then
-              echo "❌ Database tidak siap setelah 2 menit. Log db:"
-              run_to 60 docker compose logs --tail=50 db || true
-              exit 1
-            fi
-            echo "  database siap."
-
-            # Pastikan symlink storage tersedia agar file upload bisa diakses
-            log "[7/8] Cek symlink storage & cache config..."
-            run_to 60 docker compose exec -T app php artisan storage:link --force \
-              || run_to 60 docker compose exec -T app sh -c "mkdir -p public && ln -sfn ../storage/app/public public/storage" \
-              || echo "⚠️  storage:link gagal (cek permission public/)"
-            run_to 60 docker compose exec -T app php artisan config:clear || true
 
             # Jalankan migrasi database
-            log "[8/8] Migrasi database..."
-            if ! run_to 600 docker compose exec -T app php artisan migrate --seed --force --no-interaction; then
-              echo "❌ Migrasi database gagal. Log app:"
-              run_to 60 docker compose logs --tail=50 app || true
-              exit 1
-            fi
+            docker compose exec -T app php artisan migrate --seed --force --no-interaction
 
-            log "✅ Deployment selesai!"
+            echo "✅ Deployment selesai!"
