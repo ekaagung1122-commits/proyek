@@ -53,4 +53,10 @@ return [
         'jwks_cache_seconds' => env('FIREBASE_APP_CHECK_JWKS_CACHE_SECONDS', 21600),
     ],
 
+    'turnstile' => [
+        'enabled' => env('TURNSTILE_ENABLED', false),
+        'secret_key' => env('TURNSTILE_SECRET_KEY'),
+        'verify_url' => env('TURNSTILE_VERIFY_URL', 'https://challenges.cloudflare.com/turnstile/v0/siteverify'),
+    ],
+
 ];

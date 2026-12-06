@@ -46,8 +46,8 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
 // Authentication routes
-Route::post('/login', [AuthController::class, 'login'])->middleware(['throttle:5,1', 'firebase.app_check']);
-Route::post('/register', [AuthController::class, 'register'])->middleware(['throttle:3,10', 'firebase.app_check']);
+Route::post('/login', [AuthController::class, 'login'])->middleware(['throttle:5,1', 'turnstile', 'firebase.app_check']);
+Route::post('/register', [AuthController::class, 'register'])->middleware(['throttle:3,10', 'turnstile', 'firebase.app_check']);
 Route::post('/google-login', [AuthController::class, 'googleLogin'])->middleware(['throttle:10,1', 'firebase.app_check']);
 Route::post('/logout', [AuthController::class, 'logout'])->middleware('auth:sanctum');
 
