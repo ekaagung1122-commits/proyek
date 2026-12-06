@@ -471,9 +471,9 @@ class BookingController extends Controller
             'tanggal_naik' => 'required|date|after_or_equal:today',
         ]);
 
-        if (!in_array($booking->status, ['pending', 'confirmed'])) {
+        if ($booking->status !== 'pending') {
             return response()->json([
-                'message' => 'Hanya booking dengan status pending dan confirmed yang bisa dijadwal ulang'
+                'message' => 'Hanya booking dengan status pending yang bisa dijadwal ulang'
             ], 400);
         }
 
