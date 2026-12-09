@@ -23,6 +23,14 @@ services:
       - MIDTRANS_IS_PRODUCTION=${MIDTRANS_IS_PRODUCTION:-false}
       - TURNSTILE_ENABLED=${TURNSTILE_ENABLED:-false}
       - TURNSTILE_SECRET_KEY=${TURNSTILE_SECRET_KEY:-}
+      # Push notification (FCM)
+      - QUEUE_CONNECTION=${QUEUE_CONNECTION:-database}
+      - FIREBASE_PROJECT_ID=${FIREBASE_PROJECT_ID:-my-flutter-project-dece5}
+      - FIREBASE_CREDENTIALS=${FIREBASE_CREDENTIALS:-/var/www/html/storage/app/firebase/service-account.json}
+    volumes:
+      # File service account FCM tidak ikut Git; letakkan di VPS:
+      # <project>/storage/app/firebase/service-account.json
+      - ./storage/app/firebase:/var/www/html/storage/app/firebase:ro
     depends_on:
       - db
 

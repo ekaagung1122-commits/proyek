@@ -1,48 +1,39 @@
 <?php
 
-use App\Http\Controllers\Auth\AuthController;
-use App\Http\Controllers\Auth\ForgotPasswordController;
-
-use App\Http\Controllers\SuperAdmin\UserController;
-use App\Http\Controllers\SuperAdmin\AdminRequestController;
-use App\Http\Controllers\SuperAdmin\GunungController as SuperAdminGunungController;
-use App\Http\Controllers\SuperAdmin\DashboardController;
-use App\Http\Controllers\SuperAdmin\ActivityLogController;
-use App\Http\Controllers\SuperAdmin\PromoController;
-
-use App\Http\Controllers\AdminGunung\GunungController as AdminGunungGunungController;
-use App\Http\Controllers\AdminGunung\AdminRequestController as AdminGunungAdminRequestController;
-use App\Http\Controllers\AdminGunung\ReportController;
-use App\Http\Controllers\AdminGunung\BasecampController;
-use App\Http\Controllers\AdminGunung\DashboardController as AdminGunungDashboardController;
-
-use App\Http\Controllers\AdminBasecamp\BookingController as AdminBasecampBookingController;
+use App\Http\Controllers\Admin\TrackingController as AdminTrackingController;
 use App\Http\Controllers\AdminBasecamp\BasecampController as AdminBasecampBasecampController;
-use App\Http\Controllers\AdminBasecamp\KuotaController;
+use App\Http\Controllers\AdminBasecamp\BookingController as AdminBasecampBookingController;
 use App\Http\Controllers\AdminBasecamp\DashboardController as AdminBasecampDashboardController;
 use App\Http\Controllers\AdminBasecamp\JalurController;
-use App\Http\Controllers\AdminBasecamp\ReportController as AdminBasecampReportController;
+use App\Http\Controllers\AdminBasecamp\KuotaController;
 use App\Http\Controllers\AdminBasecamp\PeralatanController as AdminBasecampPeralatanController;
-
-use App\Http\Controllers\User\GunungController as UserGunungController;
-use App\Http\Controllers\User\BookingController;
-use App\Http\Controllers\User\ProfileController;
-use App\Http\Controllers\User\ReviewController;
+use App\Http\Controllers\AdminBasecamp\ReportController as AdminBasecampReportController;
+use App\Http\Controllers\AdminGunung\AdminRequestController as AdminGunungAdminRequestController;
+use App\Http\Controllers\AdminGunung\BasecampController;
+use App\Http\Controllers\AdminGunung\DashboardController as AdminGunungDashboardController;
+use App\Http\Controllers\AdminGunung\GunungController as AdminGunungGunungController;
+use App\Http\Controllers\AdminGunung\ReportController;
+use App\Http\Controllers\Api\PeralatanController;
+use App\Http\Controllers\Auth\AuthController;
+use App\Http\Controllers\Auth\ForgotPasswordController;
+use App\Http\Controllers\NotificationController;
+use App\Http\Controllers\PaymentCallbackController;
+use App\Http\Controllers\SuperAdmin\ActivityLogController;
+use App\Http\Controllers\SuperAdmin\AdminRequestController;
+use App\Http\Controllers\SuperAdmin\DashboardController;
+use App\Http\Controllers\SuperAdmin\GunungController as SuperAdminGunungController;
+use App\Http\Controllers\SuperAdmin\NotificationController as SuperAdminNotificationController;
+use App\Http\Controllers\SuperAdmin\PromoController;
+use App\Http\Controllers\SuperAdmin\UserController;
 use App\Http\Controllers\User\AdminRequestController as UserAdminRequestController;
 use App\Http\Controllers\User\BasecampController as UserBasecampController;
-use App\Http\Controllers\User\TrackingController as UserTrackingController;
+use App\Http\Controllers\User\BookingController;
 use App\Http\Controllers\User\ChatbotController;
+use App\Http\Controllers\User\GunungController as UserGunungController;
+use App\Http\Controllers\User\ProfileController;
 use App\Http\Controllers\User\RecommendationController;
-
-use App\Http\Controllers\Admin\TrackingController as AdminTrackingController;
-
-use App\Http\Controllers\NotificationController;
-
-use App\Http\Controllers\PaymentCallbackController;
-
-use App\Http\Controllers\Api\PeralatanController;
-
-use Illuminate\Http\Request;
+use App\Http\Controllers\User\ReviewController;
+use App\Http\Controllers\User\TrackingController as UserTrackingController;
 use Illuminate\Support\Facades\Route;
 
 // Authentication routes
@@ -58,7 +49,7 @@ Route::post('/password/reset', [ForgotPasswordController::class, 'resetPassword'
 // Protected route for admin role
 Route::middleware(['auth:sanctum', 'role:admin_gunung,super_admin,admin_basecamp'])->get('/admin', function () {
     return response()->json([
-        'message' => 'Admin Masuk'
+        'message' => 'Admin Masuk',
     ]);
 });
 
@@ -106,7 +97,7 @@ Route::prefix('admin-basecamp')
         );
     });
 
-// Admin Gunung Routes 
+// Admin Gunung Routes
 Route::prefix('admin-gunung')
     ->middleware(['auth:sanctum', 'role:admin_gunung'])
     ->group(function () {
@@ -142,7 +133,7 @@ Route::prefix('super-admin')
     ->middleware(['auth:sanctum', 'role:super_admin'])
     ->group(function () {
         Route::get('/dashboard', [DashboardController::class, 'index']);
-        Route::get('/dashboard/charts', [DashboardController::class, 'chart']); //blm di test
+        Route::get('/dashboard/charts', [DashboardController::class, 'chart']); // blm di test
 
         Route::get('/requests', [AdminRequestController::class, 'index']);
         Route::post('/requests/{id}/approve', [AdminRequestController::class, 'approve']);
@@ -162,6 +153,9 @@ Route::prefix('super-admin')
 
         // belum ditest postman
         Route::get('/activity-logs', [ActivityLogController::class, 'index']);
+
+        // Broadcast notifikasi ke user
+        Route::post('/notifications/broadcast', [SuperAdminNotificationController::class, 'broadcast']);
     });
 
 // Tracking GPS - dipakai bersama oleh super admin, admin gunung, admin basecamp.
@@ -173,7 +167,6 @@ Route::prefix('admin/tracking')
         Route::get('/history', [AdminTrackingController::class, 'history']);
         Route::get('/bookings/{id}', [AdminTrackingController::class, 'showBooking']);
     });
-
 
 // User Routes
 Route::prefix('user')
@@ -218,11 +211,11 @@ Route::prefix('user')
 
         Route::get('/admin-requests', [
             UserAdminRequestController::class,
-            'history'
+            'history',
         ]);
         Route::delete('/admin-requests/{id}', [
             UserAdminRequestController::class,
-            'cancel'
+            'cancel',
         ]);
 
         Route::get('/chatbot/messages', [ChatbotController::class, 'index']);
@@ -233,24 +226,30 @@ Route::prefix('user')
         Route::post('/recommendations/events', [RecommendationController::class, 'storeEvent']);
     });
 
-// Notifications route  
-// belum ditest postman
+// Notifications route
 Route::prefix('notifications')
     ->middleware(['auth:sanctum'])
     ->group(function () {
         Route::get('/', [NotificationController::class, 'index']);
+        Route::get('/unread-count', [NotificationController::class, 'unreadCount']);
+
+        // Route statis harus didaftarkan sebelum route dinamis {id}.
+        Route::post('/read-all', [NotificationController::class, 'readAll']);
+        Route::delete('/clear-all', [NotificationController::class, 'clearAll']);
+
+        Route::post('/device-token', [NotificationController::class, 'registerDevice']);
+        Route::delete('/device-token', [NotificationController::class, 'unregisterDevice']);
+
         Route::post('/{id}/read', [NotificationController::class, 'read']);
         Route::post('/{id}/unread', [NotificationController::class, 'unread']);
-        Route::post('/read-all', [NotificationController::class, 'readAll']);
         Route::delete('/{id}', [NotificationController::class, 'destroy']);
-        Route::delete('/clear-all', [NotificationController::class, 'clearAll']);
     });
 
 // Midtrans route
 // belum ditest postman
 Route::post('/payment/callback', [PaymentCallbackController::class, 'handle']);
 
-//basecamp
+// basecamp
 Route::prefix('user')
     ->group(function () {
 

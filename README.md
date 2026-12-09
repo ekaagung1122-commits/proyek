@@ -7,6 +7,63 @@
 <a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
 </p>
 
+## Notifikasi Push (FCM) & Deployment
+
+Push notification memakai Firebase Cloud Messaging HTTP v1. Kredensial dibaca dari
+`storage/app/firebase/service-account.json` (file ini **tidak** ikut Git).
+
+### Persiapan sekali di VPS
+
+```bash
+cd /home/<SERVER_USER>/RPL2C-kelompok-4
+mkdir -p storage/app/firebase
+chmod 755 storage/app/firebase
+
+# Upload service-account.json dari komputer lokal:
+# scp service-account.json <SERVER_USER>@<SERVER_HOST>:<path-project>/storage/app/firebase/
+
+chmod 644 storage/app/firebase/service-account.json
+```
+
+`docker-compose.yml` sudah memount folder tersebut ke container secara read-only
+dan meneruskan `FIREBASE_PROJECT_ID` / `FIREBASE_CREDENTIALS`.
+
+### Setelah push ke GitHub
+
+Workflow `deploy.yml` akan build image, deploy, dan menjalankan migrasi. Container
+menjalankan queue worker (`docker/supervisord.conf`) sehingga job push diproses.
+Jika file service account baru diunggah setelah deploy, restart container:
+
+```bash
+docker compose restart app
+```
+
+### Verifikasi
+
+```bash
+# Queue worker harus tampil
+docker compose exec app supervisorctl status
+
+# Migration device_tokens sudah jalan
+docker compose exec app php artisan migrate:status | grep device_tokens
+
+# Uji broadcast (butuh token super admin)
+curl -X POST https://pendakian.cicd.my.id/api/super-admin/notifications/broadcast \
+  -H "Authorization: Bearer <token>" \
+  -H "Content-Type: application/json" \
+  -d '{"title":"Tes","message":"Notifikasi push berhasil","target":"all"}'
+```
+
+Jika notifikasi in-app muncul tetapi push tidak terkirim:
+
+```bash
+docker compose exec app tail -n 100 storage/logs/laravel.log
+docker compose exec app php artisan queue:failed
+```
+
+Pastikan juga aplikasi mobile yang terpasang adalah APK versi terbaru (hasil build
+CI), dan user sudah login agar token FCM terdaftar.
+
 ## About Laravel
 
 Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:

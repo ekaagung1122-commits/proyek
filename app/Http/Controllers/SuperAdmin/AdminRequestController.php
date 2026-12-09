@@ -2,18 +2,15 @@
 
 namespace App\Http\Controllers\SuperAdmin;
 
+use App\Http\Controllers\Controller;
+use App\Mail\RequestStatusMail;
 use App\Models\AdminRequest;
+use App\Models\Basecamp;
 use App\Models\Role;
 use App\Models\User;
-use App\Models\AdminRequestDocument;
-use App\Models\ActivityLog;
-use App\Models\Basecamp;
-
-use App\Mail\RequestStatusMail;
-use Illuminate\Support\Facades\Mail;   
-use App\Http\Controllers\Controller;
-
+use App\Services\NotificationService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Mail;
 
 class AdminRequestController extends Controller
 {
@@ -29,12 +26,12 @@ class AdminRequestController extends Controller
         }
 
         $data = $query->latest()
-        ->paginate(10)
-        ->appends($request->query());
+            ->paginate(10)
+            ->appends($request->query());
 
         return response()->json([
             'message' => 'Daftar Request Admin',
-            'data' => $data
+            'data' => $data,
         ]);
     }
 
@@ -58,13 +55,13 @@ class AdminRequestController extends Controller
 
         $targetUser = null;
 
-        if (!empty($req->user_id)) {
+        if (! empty($req->user_id)) {
             $targetUser = User::find($req->user_id);
-        } elseif (!empty($req->email)) {
+        } elseif (! empty($req->email)) {
             $targetUser = User::where('email', $req->email)->first();
         }
 
-        $roleName = !empty($req->basecamp_id) ? 'admin_basecamp' : 'admin_gunung';
+        $roleName = ! empty($req->basecamp_id) ? 'admin_basecamp' : 'admin_gunung';
         $role = Role::where('name', $roleName)->first();
 
         if ($targetUser && $role) {
@@ -83,7 +80,7 @@ class AdminRequestController extends Controller
                     'nama_role_yang_dicari' => $roleName,
                     'apakah_role_ada_di_vps_db' => $role ? 'ADA (ID: '.$role->id.')' : 'TIDAK ADA/NULL',
                     'email_dari_tabel_request' => $req->email,
-                ]
+                ],
             ], 422);
         }
 
@@ -92,17 +89,25 @@ class AdminRequestController extends Controller
             'reason' => $request->reason,
         ]);
 
-        if (!empty($req->email)) {
+        if (! empty($req->email)) {
             Mail::to($req->email)->send(new RequestStatusMail($req, $targetUser));
         } elseif ($targetUser && $targetUser->email) {
             Mail::to($targetUser->email)->send(new RequestStatusMail($req, $targetUser));
         }
 
-        logActivity('approve', 'admin_request', 'Super Admin menyetujui request admin ID ' . $req->id);
+        logActivity('approve', 'admin_request', 'Super Admin menyetujui request admin ID '.$req->id);
+
+        NotificationService::send(
+            $targetUser,
+            'Pengajuan Admin Disetujui',
+            "Selamat! Pengajuan sebagai {$roleName} kamu telah disetujui.",
+            'admin_request',
+            ['request_id' => $req->id, 'status' => 'approved', 'role' => $roleName],
+        );
 
         return response()->json([
             'message' => 'Request admin berhasil disetujui',
-            'data' => ['user' => $targetUser->email, 'role' => $role->name]
+            'data' => ['user' => $targetUser->email, 'role' => $role->name],
         ]);
     }
 
@@ -120,20 +125,30 @@ class AdminRequestController extends Controller
         ]);
 
         $targetUser = User::find($req->user_id);
-        
+
         $req->update([
-            'status' => 'rejected', 
-            'reason' => $request->reason
+            'status' => 'rejected',
+            'reason' => $request->reason,
         ]);
 
         $req->refresh();
 
-        Mail::to($targetUser->email)->send(new RequestStatusMail($req, $targetUser));
-    
+        if ($targetUser && $targetUser->email) {
+            Mail::to($targetUser->email)->send(new RequestStatusMail($req, $targetUser));
+        }
+
+        NotificationService::send(
+            $targetUser,
+            'Pengajuan Admin Ditolak',
+            'Pengajuan admin kamu ditolak. Alasan: '.$request->reason,
+            'admin_request',
+            ['request_id' => $req->id, 'status' => 'rejected'],
+        );
+
         logActivity(
             'reject',
             'admin_request',
-            'Super Admin menolak request admin ID ' . $req->id
+            'Super Admin menolak request admin ID '.$req->id
         );
 
         return response()->json([

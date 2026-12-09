@@ -88,4 +88,12 @@ class User extends Authenticatable
     {
         return $this->hasMany(TrackingSession::class);
     }
+
+    // =========================
+    // RELASI DEVICE TOKEN (PUSH FCM)
+    // =========================
+    public function deviceTokens()
+    {
+        return $this->hasMany(DeviceToken::class);
+    }
 }

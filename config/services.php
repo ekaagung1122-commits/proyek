@@ -45,6 +45,11 @@ return [
         'max_messages' => env('CHATBOT_AI_MAX_MESSAGES', 20),
     ],
 
+    'firebase' => [
+        'project_id' => env('FIREBASE_PROJECT_ID', 'my-flutter-project-dece5'),
+        'credentials' => env('FIREBASE_CREDENTIALS', 'storage/app/firebase/service-account.json'),
+    ],
+
     'firebase_app_check' => [
         'enabled' => env('FIREBASE_APP_CHECK_ENABLED', false),
         'project_id' => env('FIREBASE_PROJECT_ID', 'my-flutter-project-dece5'),

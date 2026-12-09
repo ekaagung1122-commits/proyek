@@ -2,10 +2,10 @@
 
 namespace App\Http\Controllers\AdminBasecamp;
 
+use App\Http\Controllers\Controller;
 use App\Models\Booking;
 use App\Models\TrackingSession;
-
-use App\Http\Controllers\Controller;
+use App\Services\NotificationService;
 use Illuminate\Http\Request;
 
 class BookingController extends Controller
@@ -51,7 +51,7 @@ class BookingController extends Controller
 
         return response()->json([
             'message' => 'Daftar Booking',
-            'data' => $bookings
+            'data' => $bookings,
         ]);
     }
 
@@ -66,7 +66,7 @@ class BookingController extends Controller
 
         return response()->json([
             'message' => 'Detail Booking',
-            'data' => $booking
+            'data' => $booking,
         ]);
     }
 
@@ -81,13 +81,13 @@ class BookingController extends Controller
 
         if ($booking->status !== 'confirmed') {
             return response()->json([
-                'message' => 'Booking belum dikonfirmasi'
+                'message' => 'Booking belum dikonfirmasi',
             ], 400);
         }
 
         if ($booking->checkin_at) {
             return response()->json([
-                'message' => 'Booking sudah di-check-in'
+                'message' => 'Booking sudah di-check-in',
             ], 400);
         }
 
@@ -95,9 +95,17 @@ class BookingController extends Controller
         $booking->checkin_by = auth()->id();
         $booking->save();
 
+        NotificationService::send(
+            $booking->user_id,
+            'Check-in Berhasil',
+            "Kamu sudah check-in di {$booking->basecamp->nama}. Selamat mendaki!",
+            'checkin',
+            ['booking_id' => $booking->id, 'status' => 'checked_in'],
+        );
+
         return response()->json([
             'message' => 'Check-in berhasil',
-            'data' => $booking
+            'data' => $booking,
         ]);
     }
 
@@ -112,26 +120,26 @@ class BookingController extends Controller
 
         if ($booking->status !== 'confirmed') {
             return response()->json([
-                'message' => 'Booking belum dikonfirmasi'
+                'message' => 'Booking belum dikonfirmasi',
             ], 400);
         }
 
-        if (!$booking->checkin_at) {
+        if (! $booking->checkin_at) {
             return response()->json([
-                'message' => 'Pendaki belum check-in'
+                'message' => 'Pendaki belum check-in',
             ], 400);
         }
 
         if ($booking->checkout_at) {
             return response()->json([
-                'message' => 'Pendaki sudah check-out'
+                'message' => 'Pendaki sudah check-out',
             ], 400);
         }
 
         $booking->update([
             'checkout_at' => now(),
             'checkout_by' => auth()->id(),
-            'status' => 'completed'
+            'status' => 'completed',
         ]);
 
         // Tutup sesi tracking yang masih aktif saat pendaki checkout.
@@ -143,9 +151,17 @@ class BookingController extends Controller
                 'ended_reason' => 'checkout',
             ]);
 
+        NotificationService::send(
+            $booking->user_id,
+            'Pendakian Selesai',
+            "Check-out berhasil. Terima kasih sudah mendaki di {$booking->basecamp->nama}. Jangan lupa beri ulasan!",
+            'checkout',
+            ['booking_id' => $booking->id, 'status' => 'completed'],
+        );
+
         return response()->json([
             'message' => 'Check-out berhasil',
-            'data' => $booking->fresh()
+            'data' => $booking->fresh(),
         ]);
     }
 
@@ -160,17 +176,25 @@ class BookingController extends Controller
 
         if ($booking->status !== 'pending') {
             return response()->json([
-                'message' => 'Booking sudah diproses'
+                'message' => 'Booking sudah diproses',
             ], 400);
         }
 
         $booking->update([
-            'status' => 'confirmed'
+            'status' => 'confirmed',
         ]);
+
+        NotificationService::send(
+            $booking->user_id,
+            'Booking Dikonfirmasi',
+            "Booking {$booking->kode_booking} sudah dikonfirmasi basecamp. E-tiket kamu aktif.",
+            'booking',
+            ['booking_id' => $booking->id, 'status' => 'confirmed'],
+        );
 
         return response()->json([
             'message' => 'Booking berhasil dikonfirmasi',
-            'data' => $booking
+            'data' => $booking,
         ]);
     }
 }

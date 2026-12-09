@@ -2,15 +2,14 @@
 
 namespace App\Http\Controllers\User;
 
-use App\Models\Booking;
+use App\Http\Controllers\Controller;
 use App\Models\Basecamp;
 use App\Models\BasecampKuota;
+use App\Models\Booking;
 use App\Models\BookingMember;
 use App\Models\Peralatan;
-use App\Models\Promo;
-
+use App\Services\NotificationService;
 use Barryvdh\DomPDF\Facade\Pdf;
-use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -32,7 +31,7 @@ class BookingController extends Controller
 
         return response()->json([
             'message' => 'Riwayat Booking',
-            'data' => $bookings
+            'data' => $bookings,
         ]);
     }
 
@@ -45,7 +44,7 @@ class BookingController extends Controller
 
         return response()->json([
             'message' => 'Detail Booking',
-            'data' => $booking
+            'data' => $booking,
         ]);
     }
 
@@ -87,7 +86,7 @@ class BookingController extends Controller
                     ->lockForUpdate()
                     ->first();
 
-                if (!$kuota) {
+                if (! $kuota) {
                     throw new \Exception('Kuota belum diatur oleh admin.');
                 }
 
@@ -141,6 +140,14 @@ class BookingController extends Controller
                     }
                 }
 
+                NotificationService::send(
+                    $booking->user,
+                    'Booking Berhasil Dibuat',
+                    "Booking {$booking->kode_booking} berhasil dibuat. Selesaikan pembayaran agar tiket aktif.",
+                    'booking',
+                    ['booking_id' => $booking->id, 'status' => 'pending'],
+                );
+
                 return response()->json([
                     'message' => 'Booking berhasil',
                     'data' => [
@@ -153,9 +160,10 @@ class BookingController extends Controller
                 ], 201);
             });
         } catch (\Exception $e) {
-            \Log::error('Gagal Booking: ' . $e->getMessage());
+            \Log::error('Gagal Booking: '.$e->getMessage());
+
             return response()->json([
-                'message' => $e->getMessage()
+                'message' => $e->getMessage(),
             ], 400);
         }
     }
@@ -169,7 +177,7 @@ class BookingController extends Controller
 
         if ($booking->status != 'pending') {
             return response()->json([
-                'message' => 'Hanya booking dengan status pending yang bisa dibatalkan'
+                'message' => 'Hanya booking dengan status pending yang bisa dibatalkan',
             ], 400);
         }
 
@@ -195,8 +203,16 @@ class BookingController extends Controller
         });
 
         if (function_exists('activityLog')) {
-            activityLog('cancel', 'booking', 'User cancel booking ID ' . $booking->id);
+            activityLog('cancel', 'booking', 'User cancel booking ID '.$booking->id);
         }
+
+        NotificationService::send(
+            $booking->user,
+            'Booking Dibatalkan',
+            "Booking {$booking->kode_booking} telah dibatalkan.",
+            'booking',
+            ['booking_id' => $booking->id, 'status' => 'cancelled'],
+        );
 
         return response()->json(['message' => 'Booking berhasil dibatalkan']);
     }
@@ -281,7 +297,7 @@ class BookingController extends Controller
                 $booking->total_price = $grandTotal;
                 $booking->save();
 
-                $orderId = 'BOOK-' . $booking->id . '-' . time();
+                $orderId = 'BOOK-'.$booking->id.'-'.time();
                 $user = auth()->user();
                 $userName = $user && $user->name ? $user->name : 'Pendaki';
                 $userEmail = $user && $user->email ? $user->email : 'pendaki@summitgo.com';
@@ -303,7 +319,7 @@ class BookingController extends Controller
                         'email' => strval($userEmail),
                     ],
                     'callbacks' => [
-                        'finish' => $frontendUrl . '/riwayat?payment=finish&booking=' . $booking->id,
+                        'finish' => $frontendUrl.'/riwayat?payment=finish&booking='.$booking->id,
                     ],
                 ];
 
@@ -316,14 +332,14 @@ class BookingController extends Controller
                     ->post($midtransUrl, $payload);
 
                 if ($response->failed()) {
-                    throw new \Exception('Midtrans API Error: ' . $response->body());
+                    throw new \Exception('Midtrans API Error: '.$response->body());
                 }
 
                 $midtransData = $response->json();
                 $snapToken = $midtransData['token'] ?? null;
                 $redirectUrl = $midtransData['redirect_url'] ?? null;
 
-                if (!$snapToken) {
+                if (! $snapToken) {
                     throw new \Exception('Gagal mendapatkan Snap Token dari Midtrans.');
                 }
 
@@ -346,7 +362,8 @@ class BookingController extends Controller
                 'redirect_url' => $result['redirect_url'],
             ]);
         } catch (\Exception $e) {
-            \Log::error('Gagal Pay Booking: ' . $e->getMessage());
+            \Log::error('Gagal Pay Booking: '.$e->getMessage());
+
             return response()->json(['message' => $e->getMessage()], 400);
         }
     }
@@ -357,14 +374,14 @@ class BookingController extends Controller
             ->where('id', $id)
             ->firstOrFail();
 
-        if (!$booking->order_id) {
+        if (! $booking->order_id) {
             return response()->json(['message' => 'Booking belum memiliki transaksi pembayaran.'], 400);
         }
 
         $serverKey = env('MIDTRANS_SERVER_KEY');
         $isProd = env('MIDTRANS_IS_PRODUCTION', false);
         $baseUrl = $isProd ? 'https://api.midtrans.com' : 'https://api.sandbox.midtrans.com';
-        $url = $baseUrl . '/v2/' . urlencode($booking->order_id) . '/status';
+        $url = $baseUrl.'/v2/'.urlencode($booking->order_id).'/status';
 
         try {
             $response = Http::withoutVerifying()
@@ -381,6 +398,14 @@ class BookingController extends Controller
             if (in_array($txStatus, ['settlement', 'capture'], true)) {
                 if ($booking->status === 'pending') {
                     $booking->update(['status' => 'confirmed']);
+
+                    NotificationService::send(
+                        $booking->user,
+                        'Pembayaran Berhasil',
+                        "Pembayaran booking {$booking->kode_booking} berhasil. E-tiket kamu sudah aktif.",
+                        'payment',
+                        ['booking_id' => $booking->id, 'status' => 'confirmed'],
+                    );
                 }
             } elseif (in_array($txStatus, ['cancel', 'deny', 'expire'], true)) {
                 if ($booking->status === 'pending') {
@@ -405,6 +430,14 @@ class BookingController extends Controller
                         }
                         $booking->update(['status' => 'cancelled']);
                     });
+
+                    NotificationService::send(
+                        $booking->user,
+                        'Pembayaran Gagal',
+                        "Pembayaran booking {$booking->kode_booking} gagal atau kedaluwarsa. Booking dibatalkan.",
+                        'payment',
+                        ['booking_id' => $booking->id, 'status' => 'cancelled'],
+                    );
                 }
             }
 
@@ -427,7 +460,7 @@ class BookingController extends Controller
 
         if ($booking->status !== 'confirmed') {
             return response()->json([
-                'message' => 'Hanya booking dengan status confirmed yang bisa diunduh tiketnya'
+                'message' => 'Hanya booking dengan status confirmed yang bisa diunduh tiketnya',
             ], 400);
         }
 
@@ -435,10 +468,10 @@ class BookingController extends Controller
 
         $pdf = Pdf::loadView('pdf.ticket', [
             'booking' => $booking,
-            'user' => $user
+            'user' => $user,
         ]);
 
-        return $pdf->download('ticket-booking-' . $booking->id . '.pdf');
+        return $pdf->download('ticket-booking-'.$booking->id.'.pdf');
     }
 
     public function history(Request $request)
@@ -457,7 +490,7 @@ class BookingController extends Controller
 
         return response()->json([
             'message' => 'Riwayat Pendakian',
-            'data' => $bookings
+            'data' => $bookings,
         ]);
     }
 
@@ -473,13 +506,13 @@ class BookingController extends Controller
 
         if ($booking->status !== 'pending') {
             return response()->json([
-                'message' => 'Hanya booking dengan status pending yang bisa dijadwal ulang'
+                'message' => 'Hanya booking dengan status pending yang bisa dijadwal ulang',
             ], 400);
         }
 
         if ($booking->tanggal_naik == $request->tanggal_naik) {
             return response()->json([
-                'message' => 'Tanggal naik baru tidak boleh sama dengan tanggal naik sebelumnya'
+                'message' => 'Tanggal naik baru tidak boleh sama dengan tanggal naik sebelumnya',
             ], 400);
         }
 
@@ -487,9 +520,9 @@ class BookingController extends Controller
             ->where('tanggal', $request->tanggal_naik)
             ->first();
 
-        if (!$kuota) {
+        if (! $kuota) {
             return response()->json([
-                'message' => 'Kuota untuk tanggal naik ini belum diatur'
+                'message' => 'Kuota untuk tanggal naik ini belum diatur',
             ], 400);
         }
 
@@ -503,17 +536,25 @@ class BookingController extends Controller
 
         if ($sisaKuota < $booking->jumlah_pendaki) {
             return response()->json([
-                'message' => 'Kuota untuk tanggal naik ini tidak mencukupi'
+                'message' => 'Kuota untuk tanggal naik ini tidak mencukupi',
             ], 400);
         }
 
         $booking->update([
-            'tanggal_naik' => $request->tanggal_naik
+            'tanggal_naik' => $request->tanggal_naik,
         ]);
+
+        NotificationService::send(
+            $booking->user,
+            'Jadwal Pendakian Diubah',
+            "Booking {$booking->kode_booking} dijadwal ulang ke {$request->tanggal_naik}.",
+            'booking',
+            ['booking_id' => $booking->id, 'status' => 'rescheduled'],
+        );
 
         return response()->json([
             'message' => 'Booking berhasil dijadwal ulang',
-            'data' => $booking
+            'data' => $booking,
         ]);
     }
 }
