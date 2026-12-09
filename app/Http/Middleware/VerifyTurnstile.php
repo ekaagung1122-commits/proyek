@@ -40,7 +40,7 @@ class VerifyTurnstile
 
         try {
             $response = Http::asForm()
-                ->timeout(10)
+                ->timeout((int) config('services.turnstile.timeout', 10))
                 ->post((string) config('services.turnstile.verify_url', 'https://challenges.cloudflare.com/turnstile/v0/siteverify'), [
                     'secret' => $secret,
                     'response' => $token,
