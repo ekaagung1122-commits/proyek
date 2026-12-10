@@ -3,10 +3,13 @@
 namespace App\Http\Controllers\AdminBasecamp;
 
 use App\Http\Controllers\Controller;
+use App\Models\BasecampKuota;
 use App\Models\Booking;
+use App\Models\Peralatan;
 use App\Models\TrackingSession;
 use App\Services\NotificationService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class BookingController extends Controller
 {
@@ -195,6 +198,90 @@ class BookingController extends Controller
         return response()->json([
             'message' => 'Booking berhasil dikonfirmasi',
             'data' => $booking,
+        ]);
+    }
+
+    /**
+     * Batalkan tiket pendaki yang datanya tidak valid.
+     * Kuota dan stok peralatan dikembalikan seperti saat user membatalkan.
+     */
+    public function cancel(Request $request, $id)
+    {
+        $booking = Booking::with(['basecamp', 'detailSewa.peralatan'])
+            ->whereHas('basecamp', function ($query) {
+                $query->where('admin_basecamp_id', auth()->id());
+            })
+            ->where('id', $id)
+            ->firstOrFail();
+
+        if (in_array($booking->status, ['completed', 'cancelled'], true)) {
+            return response()->json([
+                'message' => 'Tiket ini sudah selesai atau sudah dibatalkan',
+            ], 400);
+        }
+
+        if ($booking->checkout_at) {
+            return response()->json([
+                'message' => 'Tiket yang sudah checkout tidak bisa dibatalkan',
+            ], 400);
+        }
+
+        $alasan = trim((string) $request->input('alasan', ''));
+
+        DB::transaction(function () use ($booking) {
+            $booking = Booking::with('detailSewa.peralatan')
+                ->where('id', $booking->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            $kuota = BasecampKuota::where('basecamp_id', $booking->basecamp_id)
+                ->where('tanggal', $booking->tanggal_naik)
+                ->lockForUpdate()
+                ->first();
+
+            if ($kuota) {
+                $kuota->kuota_terpakai = max(
+                    0,
+                    (int) $kuota->kuota_terpakai - (int) $booking->jumlah_pendaki
+                );
+                $kuota->save();
+            }
+
+            foreach ($booking->detailSewa as $detail) {
+                $alat = Peralatan::lockForUpdate()->find($detail->peralatan_id);
+                if ($alat) {
+                    $alat->stok = (int) $alat->stok + (int) $detail->jumlah;
+                    $alat->save();
+                }
+            }
+
+            TrackingSession::where('booking_id', $booking->id)
+                ->where('status', 'active')
+                ->update([
+                    'status' => 'ended',
+                    'ended_at' => now(),
+                    'ended_reason' => 'cancelled_by_admin',
+                ]);
+
+            $booking->update(['status' => 'cancelled']);
+        });
+
+        $pesan = "Tiket {$booking->kode_booking} dibatalkan oleh admin basecamp.";
+        if ($alasan !== '') {
+            $pesan .= ' Alasan: '.$alasan;
+        }
+
+        NotificationService::send(
+            $booking->user_id,
+            'Tiket Dibatalkan Admin',
+            $pesan,
+            'booking',
+            ['booking_id' => $booking->id, 'status' => 'cancelled'],
+        );
+
+        return response()->json([
+            'message' => 'Tiket berhasil dibatalkan',
+            'data' => $booking->fresh(['basecamp', 'user']),
         ]);
     }
 }

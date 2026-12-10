@@ -69,6 +69,7 @@ Route::prefix('admin-basecamp')
         Route::get('/bookings/{id}', [AdminBasecampBookingController::class, 'show']);
         Route::patch('/bookings/{id}/checkin', [AdminBasecampBookingController::class, 'checkin']);
         Route::patch('/bookings/{id}/checkout', [AdminBasecampBookingController::class, 'checkout']);
+        Route::patch('/bookings/{id}/cancel', [AdminBasecampBookingController::class, 'cancel']);
 
         Route::get('/basecamp', [AdminBasecampBasecampController::class, 'show']);
         Route::put('/basecamp/harga-tiket', [AdminBasecampBasecampController::class, 'updateHargaTiket']);

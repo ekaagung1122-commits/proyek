@@ -29,9 +29,11 @@ class KuotaController extends Controller
 
        return response()->json([
            'message' => 'Daftar Kuota',
+           // Tampilkan semua kuota, urut tanggal terbaru agar data baru
+           // tidak tersembunyi di halaman pagination berikutnya.
            'data' => $basecamp->kuotas()
-           ->latest()
-           ->paginate(10)
+           ->orderByDesc('tanggal')
+           ->get()
        ]);
     }
 

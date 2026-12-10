@@ -13,11 +13,13 @@ class PeralatanController extends Controller
         try{
             $peralatans = Peralatan::with('kategori')
             ->where('basecamp_id', $basecampId)
-            ->where('stok', '>', 0)
+            ->orderByDesc('id')
             ->get();
 
+            // Barang dengan stok 0 tetap ditampilkan (sebagai "habis") agar
+            // peralatan yang baru ditambahkan admin langsung terlihat.
             $grouped = $peralatans->groupBy(function($item){
-                return $item->kategori->nama_kategori;
+                return $item->kategori?->nama_kategori ?? 'Umum';
             });
 
             $formattedData = [];

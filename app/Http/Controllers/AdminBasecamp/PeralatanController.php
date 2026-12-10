@@ -31,7 +31,12 @@ class PeralatanController extends Controller
 
         return response()->json([
             'message' => 'Daftar peralatan',
-            'data' => $basecamp->peralatans()->with('kategori')->latest()->paginate(10)
+            // Urutkan berdasarkan id (bukan created_at) supaya data baru
+            // selalu muncul paling atas, termasuk data lama yang created_at-nya NULL.
+            'data' => $basecamp->peralatans()
+                ->with('kategori')
+                ->orderByDesc('id')
+                ->get()
         ]);
     }
 

@@ -527,33 +527,66 @@ class BookingController extends Controller
             ], 400);
         }
 
-        $kuota = BasecampKuota::where('basecamp_id', $booking->basecamp_id)
-            ->where('tanggal', $request->tanggal_naik)
-            ->first();
+        try {
+            DB::transaction(function () use ($booking, $request) {
+                $booking = Booking::where('id', $booking->id)
+                    ->lockForUpdate()
+                    ->firstOrFail();
 
-        if (! $kuota) {
+                if ($booking->status !== 'pending') {
+                    throw new \Exception('Hanya booking dengan status pending yang bisa dijadwal ulang');
+                }
+
+                $oldDate = $booking->tanggal_naik;
+
+                $newKuota = BasecampKuota::where('basecamp_id', $booking->basecamp_id)
+                    ->where('tanggal', $request->tanggal_naik)
+                    ->lockForUpdate()
+                    ->first();
+
+                if (! $newKuota) {
+                    throw new \Exception('Kuota untuk tanggal naik ini belum diatur');
+                }
+
+                $totalBooked = Booking::where('basecamp_id', $booking->basecamp_id)
+                    ->where('tanggal_naik', $request->tanggal_naik)
+                    ->whereIn('status', ['pending', 'confirmed'])
+                    ->where('id', '!=', $booking->id)
+                    ->sum('jumlah_pendaki');
+
+                $sisaKuota = (int) $newKuota->kuota - (int) $totalBooked;
+
+                if ($sisaKuota < (int) $booking->jumlah_pendaki) {
+                    throw new \Exception('Kuota untuk tanggal naik ini tidak mencukupi');
+                }
+
+                // Kembalikan kuota pada tanggal lama, lalu pakai kuota tanggal baru.
+                $oldKuota = BasecampKuota::where('basecamp_id', $booking->basecamp_id)
+                    ->where('tanggal', $oldDate)
+                    ->lockForUpdate()
+                    ->first();
+
+                if ($oldKuota) {
+                    $oldKuota->kuota_terpakai = max(
+                        0,
+                        (int) $oldKuota->kuota_terpakai - (int) $booking->jumlah_pendaki
+                    );
+                    $oldKuota->save();
+                }
+
+                $newKuota->kuota_terpakai = (int) $newKuota->kuota_terpakai
+                    + (int) $booking->jumlah_pendaki;
+                $newKuota->save();
+
+                $booking->update([
+                    'tanggal_naik' => $request->tanggal_naik,
+                ]);
+            });
+        } catch (\Exception $e) {
             return response()->json([
-                'message' => 'Kuota untuk tanggal naik ini belum diatur',
+                'message' => $e->getMessage(),
             ], 400);
         }
-
-        $totalBooked = Booking::where('basecamp_id', $booking->basecamp_id)
-            ->where('tanggal_naik', $request->tanggal_naik)
-            ->whereIn('status', ['pending', 'confirmed'])
-            ->where('id', '!=', $booking->id)
-            ->sum('jumlah_pendaki');
-
-        $sisaKuota = $kuota->kuota - $totalBooked;
-
-        if ($sisaKuota < $booking->jumlah_pendaki) {
-            return response()->json([
-                'message' => 'Kuota untuk tanggal naik ini tidak mencukupi',
-            ], 400);
-        }
-
-        $booking->update([
-            'tanggal_naik' => $request->tanggal_naik,
-        ]);
 
         NotificationService::send(
             $booking->user,
@@ -565,7 +598,7 @@ class BookingController extends Controller
 
         return response()->json([
             'message' => 'Booking berhasil dijadwal ulang',
-            'data' => $booking,
+            'data' => $booking->fresh(),
         ]);
     }
 }
