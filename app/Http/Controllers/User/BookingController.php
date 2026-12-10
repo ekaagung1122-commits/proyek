@@ -232,6 +232,7 @@ class BookingController extends Controller
             'items' => 'nullable|array',
             'items.*.peralatan_id' => 'required|integer|exists:peralatans,id',
             'items.*.jumlah' => 'required|integer|min:1',
+            'finish_redirect_url' => 'nullable|url',
         ]);
 
         try {
@@ -308,7 +309,17 @@ class BookingController extends Controller
                     ? 'https://app.midtrans.com/snap/v1/transactions'
                     : 'https://app.sandbox.midtrans.com/snap/v1/transactions';
 
-                $frontendUrl = env('FRONTEND_URL', 'http://localhost:3000');
+                $frontendUrl = rtrim(
+                    $request->headers->get('origin')
+                        ?: env('FRONTEND_URL', 'http://localhost:3000'),
+                    '/'
+                );
+
+                // Prioritaskan URL finish yang dikirim frontend agar kembali ke
+                // halaman yang benar di origin aplikasi (bukan localhost).
+                $finishUrl = $request->input('finish_redirect_url')
+                    ?: $frontendUrl.'/riwayat?payment=finish&booking='.$booking->id;
+
                 $payload = [
                     'transaction_details' => [
                         'order_id' => $orderId,
@@ -319,7 +330,7 @@ class BookingController extends Controller
                         'email' => strval($userEmail),
                     ],
                     'callbacks' => [
-                        'finish' => $frontendUrl.'/riwayat?payment=finish&booking='.$booking->id,
+                        'finish' => $finishUrl,
                     ],
                 ];
 

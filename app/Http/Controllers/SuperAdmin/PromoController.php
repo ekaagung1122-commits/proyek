@@ -6,71 +6,81 @@ use App\Models\Promo;
 
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 
 class PromoController extends Controller
 {
     // 1. Menampilkan semua data
     public function index()
     {
-        $promo = Promo::all();
-        return view('promo.index', compact('promo'));
+        $promo = Promo::latest('id')->get();
+
+        return response()->json([
+            'message' => 'Daftar promo',
+            'data' => $promo,
+        ]);
     }
 
-    // 2. Menampilkan form tambah data
-    public function create()
+    // 2. Menampilkan detail data berdasarkan ID
+    public function show(Promo $promo)
     {
-        return view('promo.create');
+        return response()->json([
+            'message' => 'Detail promo',
+            'data' => $promo,
+        ]);
     }
 
     // 3. Menyimpan data baru ke database
     public function store(Request $request)
     {
         $validated = $request->validate([
-            'kode_promo' => 'required|string|unique:promos,kode_promo',
-            'jenis_potongan' => 'required|in:nominal,persen',
-            'nilai_potongan' => 'required|integer',
-            'kuota' => 'required|integer',
-            'berlaku_sampai' => 'required|date'
+            'kode_promo' => ['required', 'string', 'unique:promos,kode_promo'],
+            'jenis_potongan' => ['required', 'in:nominal,persen'],
+            'nilai_potongan' => ['required', 'integer', 'min:1'],
+            'kuota' => ['required', 'integer', 'min:0'],
+            'berlaku_sampai' => ['required', 'date'],
+            'status_aktif' => ['sometimes', 'boolean'],
         ]);
 
-        Promo::create($validated);
+        $promo = Promo::create($validated);
 
-        return redirect()->route('promo.index')->with('success', 'Data promo berhasil ditambahkan.');
+        return response()->json([
+            'message' => 'Data promo berhasil ditambahkan.',
+            'data' => $promo,
+        ], 201);
     }
 
-    // 4. Menampilkan detail data berdasarkan ID
-    public function show(Promo $promo)
-    {
-        return view('promo.show', compact('promo'));
-    }
-
-    // 5. Menampilkan form edit data
-    public function edit(Promo $promo)
-    {
-        return view('promo.edit', compact('promo'));
-    }
-
-    // 6. Mengupdate data di database
+    // 4. Mengupdate data di database
     public function update(Request $request, Promo $promo)
     {
         $validated = $request->validate([
-            'kode_promo' => 'required|string|unique:promos,kode_promo,' . $promo->id,
-            'jenis_potongan' => 'required|in:nominal,persen',
-            'nilai_potongan' => 'required|integer',
-            'kuota' => 'required|integer',
-            'berlaku_sampai' => 'required|date'
+            'kode_promo' => [
+                'required',
+                'string',
+                Rule::unique('promos', 'kode_promo')->ignore($promo->id),
+            ],
+            'jenis_potongan' => ['required', 'in:nominal,persen'],
+            'nilai_potongan' => ['required', 'integer', 'min:1'],
+            'kuota' => ['required', 'integer', 'min:0'],
+            'berlaku_sampai' => ['required', 'date'],
+            'status_aktif' => ['sometimes', 'boolean'],
         ]);
 
         $promo->update($validated);
 
-        return redirect()->route('promo.index')->with('success', 'Data promo berhasil diupdate.');
+        return response()->json([
+            'message' => 'Data promo berhasil diupdate.',
+            'data' => $promo->fresh(),
+        ]);
     }
 
-    // 7. Menghapus data dari database
+    // 5. Menghapus data dari database
     public function destroy(Promo $promo)
     {
         $promo->delete();
 
-        return redirect()->route('promo.index')->with('success', 'Data promo berhasil dihapus.');
+        return response()->json([
+            'message' => 'Data promo berhasil dihapus.',
+        ]);
     }
 }
