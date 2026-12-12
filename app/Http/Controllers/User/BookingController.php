@@ -9,6 +9,7 @@ use App\Models\Booking;
 use App\Models\BookingMember;
 use App\Models\Peralatan;
 use App\Services\NotificationService;
+use App\Support\QrCodePng;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -18,7 +19,7 @@ class BookingController extends Controller
 {
     public function index(Request $request)
     {
-        $bookings = Booking::with(['basecamp', 'detailSewa.peralatan'])
+        $bookings = Booking::with(['basecamp.gunung', 'detailSewa.peralatan'])
             ->where('user_id', auth()->id());
 
         if ($request->has('status')) {
@@ -37,7 +38,7 @@ class BookingController extends Controller
 
     public function show($id)
     {
-        $booking = Booking::with(['basecamp', 'detailSewa.peralatan', 'promo', 'members'])
+        $booking = Booking::with(['basecamp.gunung', 'detailSewa.peralatan', 'promo', 'members'])
             ->where('user_id', auth()->id())
             ->where('id', $id)
             ->firstOrFail();
@@ -464,30 +465,43 @@ class BookingController extends Controller
 
     public function downloadPdf($id)
     {
-        $booking = Booking::with('basecamp')
+        $booking = Booking::with(['basecamp.gunung', 'detailSewa.peralatan'])
             ->where('user_id', auth()->id())
             ->where('id', $id)
             ->firstOrFail();
 
-        if ($booking->status !== 'confirmed') {
+        if (! in_array($booking->status, ['confirmed', 'completed'], true)) {
             return response()->json([
-                'message' => 'Hanya booking dengan status confirmed yang bisa diunduh tiketnya',
+                'message' => 'Hanya booking dengan status confirmed atau completed yang bisa diunduh tiketnya',
             ], 400);
         }
 
         $user = auth()->user();
 
+        $qrCodeDataUri = QrCodePng::dataUri($booking->kode_booking);
+
+        $logoPath = public_path('logo-ticket.png');
+        if (! is_file($logoPath)) {
+            $logoPath = public_path('logo.png');
+        }
+
+        $logoDataUri = is_file($logoPath)
+            ? 'data:image/png;base64,'.base64_encode(file_get_contents($logoPath))
+            : null;
+
         $pdf = Pdf::loadView('pdf.ticket', [
             'booking' => $booking,
             'user' => $user,
+            'qrCodeDataUri' => $qrCodeDataUri,
+            'logoDataUri' => $logoDataUri,
         ]);
 
-        return $pdf->download('ticket-booking-'.$booking->id.'.pdf');
+        return $pdf->download('tiket-'.$booking->kode_booking.'.pdf');
     }
 
     public function history(Request $request)
     {
-        $bookings = Booking::with('basecamp')
+        $bookings = Booking::with('basecamp.gunung')
             ->where('user_id', auth()->id())
             ->whereIn('status', ['confirmed', 'completed']);
 
