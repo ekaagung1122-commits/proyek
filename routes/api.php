@@ -31,6 +31,7 @@ use App\Http\Controllers\User\BookingController;
 use App\Http\Controllers\User\ChatbotController;
 use App\Http\Controllers\User\GunungController as UserGunungController;
 use App\Http\Controllers\User\ProfileController;
+use App\Http\Controllers\User\PromoController as UserPromoController;
 use App\Http\Controllers\User\RecommendationController;
 use App\Http\Controllers\User\ReviewController;
 use App\Http\Controllers\User\TrackingController as UserTrackingController;
@@ -266,6 +267,8 @@ Route::prefix('user')
 
         Route::get('/basecamps', [UserBasecampController::class, 'index']);
         Route::get('/basecamps/{id}', [UserBasecampController::class, 'show']);
+
+        Route::get('/promos', [UserPromoController::class, 'index']);
 
         Route::get('/gunungs/{gunungId}/reviews', [ReviewController::class, 'gunungReviews']);
     });
