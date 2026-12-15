@@ -113,7 +113,7 @@ class PeralatanController extends Controller
             ->firstOrFail();
 
         $request->validate([
-            'nama' => 'required|string|max:255',
+            'nama' => 'sometimes|nullable|string|max:255',
             'nama_alat' => 'nullable|string|max:255',
             'harga_sewa' => 'required|integer|min:0',
             'stok' => 'nullable|integer|min:0',
@@ -123,7 +123,9 @@ class PeralatanController extends Controller
             'foto_utama' => 'nullable|image|max:2048',
         ]);
 
-        $namaAlat = $request->nama_alat ?? $request->nama;
+        $namaAlat = $request->filled('nama_alat')
+            ? $request->nama_alat
+            : ($request->filled('nama') ? $request->nama : $peralatan->nama_alat);
         $kategoriId = $request->kategori_id;
         if (!$kategoriId && $request->filled('kategori')) {
             $kat = KategoriPeralatan::firstOrCreate(['nama_kategori' => $request->kategori]);
