@@ -42,6 +42,9 @@ RUN composer install --no-interaction --no-plugins --no-scripts --prefer-dist --
 # Set permission
 RUN chown -R www-data:www-data /var/www/html/storage /var/www/html/bootstrap/cache
 
+# Tautkan storage/app/public ke public/storage agar file upload bisa diakses
+RUN mkdir -p storage/app/public && php artisan storage:link --force
+
 # Copy konfigurasi Nginx dan Supervisor
 COPY docker/nginx.conf /etc/nginx/nginx.conf
 COPY docker/supervisord.conf /etc/supervisor/conf.d/supervisord.conf
