@@ -212,9 +212,13 @@ Route::prefix('user')
         Route::get('/tracking/{id}', [UserTrackingController::class, 'show']);
 
         Route::get('/profile', [ProfileController::class, 'show']);
-        Route::put('/profile', [ProfileController::class, 'update']);
-        Route::patch('/profile/foto', [ProfileController::class, 'uploadFoto']);
-        Route::patch('/profile/change-password', [ProfileController::class, 'changePassword']);
+        Route::put('/profile', [ProfileController::class, 'update'])
+            ->middleware('throttle:10,1');
+        // POST dipakai untuk multipart (PHP tidak memproses file pada PATCH/PUT).
+        Route::match(['post', 'patch'], '/profile/foto', [ProfileController::class, 'uploadFoto'])
+            ->middleware('throttle:10,1');
+        Route::patch('/profile/change-password', [ProfileController::class, 'changePassword'])
+            ->middleware('throttle:5,1');
 
         Route::post('/reviews', [ReviewController::class, 'store']);
 

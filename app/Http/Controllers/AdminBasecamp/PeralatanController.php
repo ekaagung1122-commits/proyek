@@ -134,9 +134,9 @@ class PeralatanController extends Controller
 
         $data = [
             'nama_alat' => $namaAlat,
-            'deskripsi' => $request->deskripsi,
-            'harga_sewa' => (int) $request->harga_sewa,
-            'stok' => (int) ($request->stok ?? 0),
+            'deskripsi' => $request->has('deskripsi') ? $request->deskripsi : $peralatan->deskripsi,
+            'harga_sewa' => $request->filled('harga_sewa') ? (int) $request->harga_sewa : $peralatan->harga_sewa,
+            'stok' => $request->filled('stok') ? (int) $request->stok : $peralatan->stok,
         ];
         if ($kategoriId) {
             $data['kategori_id'] = $kategoriId;
