@@ -115,7 +115,7 @@ class PeralatanController extends Controller
         $request->validate([
             'nama' => 'sometimes|nullable|string|max:255',
             'nama_alat' => 'nullable|string|max:255',
-            'harga_sewa' => 'required|integer|min:0',
+            'harga_sewa' => 'nullable|integer|min:0',
             'stok' => 'nullable|integer|min:0',
             'kategori_id' => 'nullable|integer|exists:kategori_peralatans,id',
             'kategori' => 'nullable|string|max:255',
