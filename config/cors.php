@@ -1,10 +1,5 @@
 <?php
 
-$frontendOrigins = array_values(array_filter(array_map(
-    'trim',
-    explode(',', (string) env('FRONTEND_URL', 'http://localhost:3000,http://127.0.0.1:3000'))
-)));
-
 return [
 
     /*
@@ -24,7 +19,9 @@ return [
 
     'allowed_methods' => ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
 
-    'allowed_origins' => $frontendOrigins,
+    'allowed_origins' => [
+        'https://summitgo.cicd.my.id',
+    ],
 
     'allowed_origins_patterns' => [],
 
