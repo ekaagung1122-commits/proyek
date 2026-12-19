@@ -15,7 +15,7 @@ class BookingController extends Controller
 {
     public function index(Request $request)
     {
-        $query = Booking::with(['user', 'basecamp'])
+        $query = Booking::with(['user', 'basecamp', 'members'])
             ->whereHas('basecamp', function ($query) {
                 $query->where('admin_basecamp_id', auth()->id());
             });
@@ -60,7 +60,7 @@ class BookingController extends Controller
 
     public function show($id)
     {
-        $booking = Booking::with(['user', 'basecamp'])
+        $booking = Booking::with(['user', 'basecamp', 'members'])
             ->whereHas('basecamp', function ($query) {
                 $query->where('admin_basecamp_id', auth()->id());
             })
