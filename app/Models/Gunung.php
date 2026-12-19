@@ -22,6 +22,13 @@ class Gunung extends Model
         'created_by'
     ];
 
+    protected function casts(): array
+    {
+        return [
+            'status' => 'boolean',
+        ];
+    }
+
     public function galeris(){
         return $this->hasMany(GunungGaleri::class);
     }

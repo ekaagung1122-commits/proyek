@@ -44,6 +44,7 @@ class GunungController extends Controller
             'ketinggian' => 'required|integer',
             'tingkat_kesulitan' => 'nullable|in:mudah,sedang,sulit',
             'deskripsi' => 'nullable|string',
+            'status' => 'sometimes|boolean',
             'foto_utama' => 'nullable|image|mimes:jpg,jpeg,png|max:4096'
         ]);
 
@@ -66,7 +67,7 @@ class GunungController extends Controller
             'deskripsi' => $request->deskripsi,
             'foto_utama' => $fotoPath,
             'created_by' => auth()->id(),
-            'status' => 1,
+            'status' => $request->boolean('status', true),
         ]);
 
         return response()->json([
@@ -122,7 +123,7 @@ class GunungController extends Controller
         }
 
         if ($request->has('status')) {
-            $gunung->status = $request->status;
+            $gunung->status = $request->boolean('status');
         }
 
         if ($request->hasFile('foto_utama')) {

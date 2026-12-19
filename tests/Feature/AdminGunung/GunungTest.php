@@ -222,4 +222,30 @@ class GunungTest extends TestCase
         $response->assertStatus(200);
         $this->assertNull($gunung->fresh()->tingkat_kesulitan);
     }
+
+    public function test_admin_gunung_can_update_status_to_nonaktif()
+    {
+        $gunung = Gunung::factory()->create([
+            'created_by' => $this->admin->id,
+            'status' => true,
+        ]);
+
+        $response = $this->withHeaders([
+            'Accept' => 'application/json',
+        ])->post("/api/admin-gunung/gunungs/{$gunung->id}", [
+            '_method' => 'PUT',
+            'nama' => $gunung->nama,
+            'lokasi' => $gunung->lokasi,
+            'ketinggian' => $gunung->ketinggian,
+            'status' => '0',
+        ]);
+
+        $response->assertStatus(200);
+
+        $this->assertFalse($gunung->fresh()->status);
+        $this->assertDatabaseHas('gunungs', [
+            'id' => $gunung->id,
+            'status' => 0,
+        ]);
+    }
 }
