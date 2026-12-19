@@ -6,7 +6,7 @@ use App\Models\Role;
 use App\Models\Gunung;
 use App\Models\AdminRequest;
 use App\Models\User;
-use App\Models\Booking;
+use App\Models\Basecamp;
 
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
@@ -25,8 +25,7 @@ class DashboardController extends Controller
                 'total_admin_gunung' => $adminGunung ? $adminGunung->users()->count() : 0,
                 'total_admin_basecamp' => $adminBasecamp ? $adminBasecamp->users()->count() : 0,
                 'total_gunung' => Gunung::count(),
-                'total_income' => Booking::where('status', ['confirmed', 'completed'])
-                    ->sum('total_price'),
+                'total_basecamp' => Basecamp::count(),
                 'pending_requests' => AdminRequest::where('status', 'pending')->count(),
                 'approved_requests' => AdminRequest::where('status', 'approved')->count(),
                 'rejected_requests' => AdminRequest::where('status', 'rejected')->count()
