@@ -28,6 +28,14 @@ services:
       - QUEUE_CONNECTION=${QUEUE_CONNECTION:-database}
       - FIREBASE_PROJECT_ID=${FIREBASE_PROJECT_ID:-my-flutter-project-dece5}
       - FIREBASE_CREDENTIALS=${FIREBASE_CREDENTIALS:-/var/www/html/storage/app/firebase/service-account.json}
+      - MAIL_MAILER=${MAIL_MAILER:-log}
+      - MAIL_HOST=${MAIL_HOST:-smtp.gmail.com}
+      - MAIL_PORT=${MAIL_PORT:-465}
+      - MAIL_ENCRYPTION=${MAIL_ENCRYPTION:-ssl}
+      - MAIL_USERNAME=${MAIL_USERNAME:-}
+      - MAIL_PASSWORD=${MAIL_PASSWORD:-}
+      - MAIL_FROM_ADDRESS=${MAIL_FROM_ADDRESS:-}
+      - MAIL_FROM_NAME=${MAIL_FROM_NAME:-SummitGo}
     volumes:
       # File service account FCM tidak ikut Git; letakkan di VPS:
       # <project>/storage/app/firebase/service-account.json
