@@ -154,9 +154,9 @@ Route::prefix('super-admin')
 
         Route::get('/promos', [PromoController::class, 'index']);
         Route::post('/promos', [PromoController::class, 'store']);
-        Route::get('/promos/{id}', [PromoController::class, 'show']);
-        Route::put('/promos/{id}', [PromoController::class, 'update']);
-        Route::delete('/promos/{id}', [PromoController::class, 'destroy']);
+        Route::get('/promos/{promo}', [PromoController::class, 'show']);
+        Route::put('/promos/{promo}', [PromoController::class, 'update']);
+        Route::delete('/promos/{promo}', [PromoController::class, 'destroy']);
 
         Route::get('/gunungs', [SuperAdminGunungController::class, 'index']);
 
