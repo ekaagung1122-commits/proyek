@@ -28,7 +28,7 @@ th {
 <h2>Laporan Admin Basecamp</h2>
 
 <p>Tanggal Cetak: {{ now()->format('d-m-Y H:i:s') }}</p>
-<p>Periode: {{ $from ?? '-' }} - {{ $to ?? '-' }}</p>
+<p>Periode: {{ $periode ?? 'Semua Periode' }}</p>
 
 <hr>
 
