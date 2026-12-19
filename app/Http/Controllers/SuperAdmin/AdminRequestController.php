@@ -16,7 +16,7 @@ class AdminRequestController extends Controller
 {
     public function index(Request $request)
     {
-        $query = AdminRequest::with(['user', 'documents']);
+        $query = AdminRequest::with(['user', 'userByEmail', 'documents']);
 
         if ($request->has('status')) {
             $query->where('status', $request->status);
@@ -28,6 +28,18 @@ class AdminRequestController extends Controller
         $data = $query->latest()
             ->paginate(10)
             ->appends($request->query());
+
+        // Request admin basecamp hanya menyimpan email (user_id null),
+        // jadi fallback ambil data user berdasarkan email.
+        $data->getCollection()->transform(function ($item) {
+            if (! $item->user && $item->userByEmail) {
+                $item->setRelation('user', $item->userByEmail);
+            }
+
+            $item->unsetRelation('userByEmail');
+
+            return $item;
+        });
 
         return response()->json([
             'message' => 'Daftar Request Admin',

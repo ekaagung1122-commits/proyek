@@ -5,6 +5,7 @@ namespace App\Http\Controllers\AdminGunung;
 use App\Models\AdminRequest;
 use App\Models\AdminRequestDocument;
 use App\Models\Basecamp;
+use App\Models\User;
 
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
@@ -48,7 +49,10 @@ class AdminRequestController extends Controller
             ], 400);
         }
 
+        $targetUser = User::where('email', $request->email)->firstOrFail();
+
         $data = AdminRequest::create([
+            'user_id' => $targetUser->id,
             'email' => $request->email,
             'request_by' => auth()->id(),
             'request_type' => 'admin_basecamp',

@@ -25,6 +25,11 @@ class AdminRequest extends Model
         return $this->belongsTo(User::class, 'user_id');
     }
 
+    public function userByEmail()
+    {
+        return $this->belongsTo(User::class, 'email', 'email');
+    }
+
     public function documents()
     {
         return $this->hasMany(AdminRequestDocument::class);
