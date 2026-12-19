@@ -6,6 +6,7 @@ use App\Models\Promo;
 
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 
 class PromoController extends Controller
@@ -40,7 +41,18 @@ class PromoController extends Controller
             'kuota' => ['required', 'integer', 'min:0'],
             'berlaku_sampai' => ['required', 'date'],
             'status_aktif' => ['sometimes', 'boolean'],
+            'judul' => ['nullable', 'string', 'max:255'],
+            'deskripsi' => ['nullable', 'string'],
+            'gambar' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:4096'],
         ]);
+
+        if ($request->hasFile('gambar')) {
+            $validated['gambar'] = $request
+                ->file('gambar')
+                ->store('promos', 'public');
+        } else {
+            unset($validated['gambar']);
+        }
 
         $promo = Promo::create($validated);
 
@@ -64,7 +76,22 @@ class PromoController extends Controller
             'kuota' => ['required', 'integer', 'min:0'],
             'berlaku_sampai' => ['required', 'date'],
             'status_aktif' => ['sometimes', 'boolean'],
+            'judul' => ['nullable', 'string', 'max:255'],
+            'deskripsi' => ['nullable', 'string'],
+            'gambar' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:4096'],
         ]);
+
+        if ($request->hasFile('gambar')) {
+            if ($promo->gambar) {
+                Storage::disk('public')->delete($promo->gambar);
+            }
+
+            $validated['gambar'] = $request
+                ->file('gambar')
+                ->store('promos', 'public');
+        } else {
+            unset($validated['gambar']);
+        }
 
         $promo->update($validated);
 
@@ -77,6 +104,10 @@ class PromoController extends Controller
     // 5. Menghapus data dari database
     public function destroy(Promo $promo)
     {
+        if ($promo->gambar) {
+            Storage::disk('public')->delete($promo->gambar);
+        }
+
         $promo->delete();
 
         return response()->json([
