@@ -30,6 +30,8 @@ class Booking extends Model
         'snap_token',
         'total_sewa_alat',
         'promo_id',
+        'diskon',
+        'kode_promo',
         'checkin_at',
         'checkin_by',
         'checkout_at',

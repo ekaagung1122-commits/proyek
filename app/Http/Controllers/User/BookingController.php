@@ -8,6 +8,7 @@ use App\Models\BasecampKuota;
 use App\Models\Booking;
 use App\Models\BookingMember;
 use App\Models\Peralatan;
+use App\Models\Promo;
 use App\Services\NotificationService;
 use App\Support\QrCodePng;
 use Barryvdh\DomPDF\Facade\Pdf;
@@ -19,7 +20,7 @@ class BookingController extends Controller
 {
     public function index(Request $request)
     {
-        $bookings = Booking::with(['basecamp.gunung', 'detailSewa.peralatan'])
+        $bookings = Booking::with(['basecamp.gunung', 'detailSewa.peralatan', 'promo'])
             ->where('user_id', auth()->id());
 
         if ($request->has('status')) {
@@ -233,6 +234,7 @@ class BookingController extends Controller
             'items' => 'nullable|array',
             'items.*.peralatan_id' => 'required|integer|exists:peralatans,id',
             'items.*.jumlah' => 'required|integer|min:1',
+            'kode_promo' => 'nullable|string|max:100',
             'finish_redirect_url' => 'nullable|url',
         ]);
 
@@ -293,9 +295,39 @@ class BookingController extends Controller
                 }
 
                 $totalTiket = (int) ($booking->harga_per_orang * $booking->jumlah_pendaki);
-                $grandTotal = $totalTiket + (int) $booking->total_sewa_alat;
-                $grandTotal = max(0, $grandTotal);
+                $subtotal = $totalTiket + (int) $booking->total_sewa_alat;
 
+                $diskon = 0;
+                $promo = null;
+                $kodePromoInput = trim((string) $request->input('kode_promo', ''));
+
+                if ($kodePromoInput !== '') {
+                    $promo = Promo::query()
+                        ->whereRaw('UPPER(kode_promo) = ?', [strtoupper($kodePromoInput)])
+                        ->lockForUpdate()
+                        ->first();
+
+                    if (! $promo) {
+                        throw new \Exception('Kode promo tidak ditemukan.');
+                    }
+
+                    $alasan = $promo->alasanTidakValid($booking->id);
+                    if ($alasan) {
+                        throw new \Exception($alasan);
+                    }
+
+                    $diskon = $promo->hitungDiskon($subtotal);
+                } elseif ((int) $booking->diskon > 0) {
+                    // Pertahankan diskon yang sudah tersimpan saat mencoba bayar ulang.
+                    $promo = $booking->promo_id ? Promo::find($booking->promo_id) : null;
+                    $diskon = min((int) $booking->diskon, $subtotal);
+                }
+
+                $grandTotal = max(0, $subtotal - $diskon);
+
+                $booking->promo_id = $promo?->id;
+                $booking->kode_promo = $promo?->kode_promo ?? ($diskon > 0 ? $booking->kode_promo : null);
+                $booking->diskon = $diskon;
                 $booking->total_price = $grandTotal;
                 $booking->save();
 
@@ -361,7 +393,7 @@ class BookingController extends Controller
                 ]);
 
                 return [
-                    'booking' => $booking->fresh(['basecamp', 'detailSewa.peralatan']),
+                    'booking' => $booking->fresh(['basecamp', 'detailSewa.peralatan', 'promo']),
                     'snap_token' => $snapToken,
                     'redirect_url' => $redirectUrl,
                 ];

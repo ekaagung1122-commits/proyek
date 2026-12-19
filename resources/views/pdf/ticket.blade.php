@@ -189,6 +189,12 @@
                             <td class="label">Total sewa alat</td>
                             <td class="value">Rp {{ number_format($totalSewa, 0, ',', '.') }}</td>
                         </tr>
+                        @if ((float) ($booking->diskon ?? 0) > 0)
+                        <tr>
+                            <td class="label">Potongan promo{{ $booking->kode_promo ? ' ('.$booking->kode_promo.')' : '' }}</td>
+                            <td class="value" style="color:#16a34a;">- Rp {{ number_format((float) $booking->diskon, 0, ',', '.') }}</td>
+                        </tr>
+                        @endif
                         <tr class="grand-total">
                             <td class="label" style="color:#244275;font-weight:bold;">TOTAL BAYAR</td>
                             <td class="value" style="color:#244275;">Rp {{ number_format((float) $booking->total_price, 0, ',', '.') }}</td>

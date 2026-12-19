@@ -211,6 +211,9 @@ Route::prefix('user')
         Route::post('/tracking/stop', [UserTrackingController::class, 'stop']);
         Route::get('/tracking/{id}', [UserTrackingController::class, 'show']);
 
+        Route::post('/promos/validate', [UserPromoController::class, 'validatePromo'])
+            ->middleware('throttle:30,1');
+
         Route::get('/profile', [ProfileController::class, 'show']);
         Route::put('/profile', [ProfileController::class, 'update'])
             ->middleware('throttle:10,1');
