@@ -27,6 +27,10 @@ RUN docker-php-ext-install \
     opcache \
     zip
 
+# Batas upload file (gambar promo, foto gunung, dll.)
+RUN printf "upload_max_filesize=8M\npost_max_size=10M\nmemory_limit=256M\nmax_execution_time=120\n" \
+    > /usr/local/etc/php/conf.d/uploads.ini
+
 # Install Composer
 COPY --from=composer:latest /usr/bin/composer /usr/bin/composer
 
