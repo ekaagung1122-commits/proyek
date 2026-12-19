@@ -10,6 +10,7 @@ use App\Models\Role;
 use App\Models\User;
 use App\Services\NotificationService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 
 class AdminRequestController extends Controller
@@ -101,21 +102,29 @@ class AdminRequestController extends Controller
             'reason' => $request->reason,
         ]);
 
-        if (! empty($req->email)) {
-            Mail::to($req->email)->send(new RequestStatusMail($req, $targetUser));
-        } elseif ($targetUser && $targetUser->email) {
-            Mail::to($targetUser->email)->send(new RequestStatusMail($req, $targetUser));
-        }
-
         logActivity('approve', 'admin_request', 'Super Admin menyetujui request admin ID '.$req->id);
 
-        NotificationService::send(
-            $targetUser,
-            'Pengajuan Admin Disetujui',
-            "Selamat! Pengajuan sebagai {$roleName} kamu telah disetujui.",
-            'admin_request',
-            ['request_id' => $req->id, 'status' => 'approved', 'role' => $roleName],
-        );
+        try {
+            if (! empty($req->email)) {
+                Mail::to($req->email)->send(new RequestStatusMail($req, $targetUser));
+            } elseif ($targetUser && $targetUser->email) {
+                Mail::to($targetUser->email)->send(new RequestStatusMail($req, $targetUser));
+            }
+        } catch (\Throwable $e) {
+            Log::error('Gagal mengirim email approve request admin ID '.$req->id.': '.$e->getMessage());
+        }
+
+        try {
+            NotificationService::send(
+                $targetUser,
+                'Pengajuan Admin Disetujui',
+                "Selamat! Pengajuan sebagai {$roleName} kamu telah disetujui.",
+                'admin_request',
+                ['request_id' => $req->id, 'status' => 'approved', 'role' => $roleName],
+            );
+        } catch (\Throwable $e) {
+            Log::error('Gagal mengirim notifikasi approve request admin ID '.$req->id.': '.$e->getMessage());
+        }
 
         return response()->json([
             'message' => 'Request admin berhasil disetujui',
@@ -136,7 +145,13 @@ class AdminRequestController extends Controller
             'reason' => 'required|string|max:255',
         ]);
 
-        $targetUser = User::find($req->user_id);
+        $targetUser = null;
+
+        if (! empty($req->user_id)) {
+            $targetUser = User::find($req->user_id);
+        } elseif (! empty($req->email)) {
+            $targetUser = User::where('email', $req->email)->first();
+        }
 
         $req->update([
             'status' => 'rejected',
@@ -145,23 +160,33 @@ class AdminRequestController extends Controller
 
         $req->refresh();
 
-        if ($targetUser && $targetUser->email) {
-            Mail::to($targetUser->email)->send(new RequestStatusMail($req, $targetUser));
-        }
-
-        NotificationService::send(
-            $targetUser,
-            'Pengajuan Admin Ditolak',
-            'Pengajuan admin kamu ditolak. Alasan: '.$request->reason,
-            'admin_request',
-            ['request_id' => $req->id, 'status' => 'rejected'],
-        );
-
         logActivity(
             'reject',
             'admin_request',
             'Super Admin menolak request admin ID '.$req->id
         );
+
+        try {
+            $mailTo = $req->email ?: ($targetUser?->email);
+
+            if ($mailTo) {
+                Mail::to($mailTo)->send(new RequestStatusMail($req, $targetUser));
+            }
+        } catch (\Throwable $e) {
+            Log::error('Gagal mengirim email reject request admin ID '.$req->id.': '.$e->getMessage());
+        }
+
+        try {
+            NotificationService::send(
+                $targetUser,
+                'Pengajuan Admin Ditolak',
+                'Pengajuan admin kamu ditolak. Alasan: '.$request->reason,
+                'admin_request',
+                ['request_id' => $req->id, 'status' => 'rejected'],
+            );
+        } catch (\Throwable $e) {
+            Log::error('Gagal mengirim notifikasi reject request admin ID '.$req->id.': '.$e->getMessage());
+        }
 
         return response()->json([
             'message' => 'Request admin berhasil ditolak',

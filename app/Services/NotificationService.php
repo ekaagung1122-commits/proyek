@@ -41,12 +41,16 @@ class NotificationService
             Log::error('NotificationService: gagal menyimpan notifikasi: '.$e->getMessage());
         }
 
-        SendPushNotification::dispatch(
-            (int) $user,
-            $title,
-            $message,
-            array_merge($data, ['type' => $type]),
-        )->afterCommit();
+        try {
+            SendPushNotification::dispatch(
+                (int) $user,
+                $title,
+                $message,
+                array_merge($data, ['type' => $type]),
+            )->afterCommit();
+        } catch (\Throwable $e) {
+            Log::error('NotificationService: gagal mengantrekan push: '.$e->getMessage());
+        }
     }
 
     /**
