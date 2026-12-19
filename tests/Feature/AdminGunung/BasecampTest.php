@@ -123,6 +123,40 @@ class BasecampTest extends TestCase
         ]);
     }
 
+    public function test_admin_gunung_can_update_basecamp_with_photo()
+    {
+        Storage::fake('public');
+        $gunung = Gunung::factory()->create(['created_by' => $this->admin->id]);
+        $basecamp = Basecamp::factory()->create([
+            'gunung_id' => $gunung->id,
+            'nama' => 'Basecamp Patak Banteng',
+            'foto_utama' => 'basecamp/foto-lama.jpg',
+        ]);
+        Storage::disk('public')->put('basecamp/foto-lama.jpg', 'lama');
+
+        $file = UploadedFile::fake()->image('foto-baru.jpg');
+
+        $response = $this->withHeaders([
+            'Accept' => 'application/json',
+        ])->post("/api/admin-gunung/basecamps/{$basecamp->id}", [
+            '_method' => 'PUT',
+            'nama' => 'Basecamp Patak Banteng Baru',
+            'gunung_id' => $basecamp->gunung_id,
+            'lokasi' => 'Lokasi Baru',
+            'foto_utama' => $file,
+        ]);
+
+        $response->assertStatus(200)
+                 ->assertJsonFragment([
+                     'message' => 'Basecamp berhasil diperbarui'
+                 ]);
+
+        $basecamp->refresh();
+        $this->assertNotSame('basecamp/foto-lama.jpg', $basecamp->foto_utama);
+        Storage::disk('public')->assertMissing('basecamp/foto-lama.jpg');
+        Storage::disk('public')->assertExists($basecamp->foto_utama);
+    }
+
     public function test_admin_gunung_can_delete_basecamp()
     {
         $gunung = Gunung::factory()->create(['created_by' => $this->admin->id]);
