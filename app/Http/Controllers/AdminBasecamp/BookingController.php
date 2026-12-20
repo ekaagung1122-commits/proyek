@@ -10,6 +10,7 @@ use App\Models\TrackingSession;
 use App\Services\NotificationService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 
 class BookingController extends Controller
 {
@@ -183,6 +184,35 @@ class BookingController extends Controller
             ], 400);
         }
 
+        if (! $booking->order_id) {
+            return response()->json([
+                'message' => 'Booking belum dibayar. Konfirmasi hanya bisa setelah pembayaran lunas.',
+            ], 400);
+        }
+
+        $serverKey = env('MIDTRANS_SERVER_KEY');
+        $isProd = env('MIDTRANS_IS_PRODUCTION', false);
+        $baseUrl = $isProd ? 'https://api.midtrans.com' : 'https://api.sandbox.midtrans.com';
+        $url = $baseUrl.'/v2/'.urlencode($booking->order_id).'/status';
+
+        $response = Http::withoutVerifying()
+            ->withBasicAuth($serverKey, '')
+            ->get($url);
+
+        if ($response->failed()) {
+            return response()->json([
+                'message' => 'Gagal memverifikasi status pembayaran. Coba lagi beberapa saat.',
+            ], 400);
+        }
+
+        $txStatus = $response->json('transaction_status');
+
+        if (! in_array($txStatus, ['settlement', 'capture'], true)) {
+            return response()->json([
+                'message' => 'Pembayaran belum lunas (status: '.($txStatus ?: 'unknown').'). Konfirmasi dibatalkan.',
+            ], 400);
+        }
+
         $booking->update([
             'status' => 'confirmed',
         ]);
@@ -197,7 +227,7 @@ class BookingController extends Controller
 
         return response()->json([
             'message' => 'Booking berhasil dikonfirmasi',
-            'data' => $booking,
+            'data' => $booking->fresh(),
         ]);
     }
 
