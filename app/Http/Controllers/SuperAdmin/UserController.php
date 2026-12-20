@@ -10,11 +10,34 @@ use Illuminate\Http\Request;
 
 class UserController extends Controller
 {
-    public function index()
+    public function index(Request $request)
     {
+        $query = User::with('roles');
+
+        if ($request->filled('search')) {
+            $search = $request->input('search');
+
+            $query->where(function ($q) use ($search) {
+                $q->where('name', 'like', "%{$search}%")
+                    ->orWhere('email', 'like', "%{$search}%");
+            });
+        }
+
+        if ($request->filled('role')) {
+            $role = $request->input('role');
+
+            $query->whereHas('roles', function ($q) use ($role) {
+                $q->where('name', $role);
+            });
+        }
+
+        $data = $query->latest()
+            ->paginate(10)
+            ->appends($request->query());
+
         return response()->json([
             'message' => 'Daftar User',
-            'data' => User::with('roles')->paginate(10)
+            'data' => $data
         ]);
     }
 
