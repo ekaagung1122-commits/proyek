@@ -45,7 +45,7 @@ class AdminRequestTest extends TestCase
 
         $response->assertStatus(200)
                  ->assertJsonFragment([
-                     'message' => 'Daftar Request Admin Gunung'
+                     'message' => 'Daftar Request Admin Basecamp'
                  ]);
     }
 
