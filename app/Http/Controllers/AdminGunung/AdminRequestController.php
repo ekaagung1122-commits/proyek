@@ -15,11 +15,12 @@ class AdminRequestController extends Controller
     public function index() {
         $req = AdminRequest::with('user')
         ->where('request_by', auth()->id())
+        ->where('request_type', 'admin_basecamp')
         ->latest()
         ->paginate(10);
 
         return response()->json([
-            'message' => 'Daftar Request Admin Gunung',
+            'message' => 'Daftar Request Admin Basecamp',
             'data' => $req
         ]);
     }
