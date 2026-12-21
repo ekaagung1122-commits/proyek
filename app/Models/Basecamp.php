@@ -13,6 +13,7 @@ class Basecamp extends Model
         'nama',
         'gunung_id',
         'lokasi',
+        'deskripsi',
         'latitude',
         'longitude',
         'harga_tiket',
